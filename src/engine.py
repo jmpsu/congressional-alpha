@@ -270,7 +270,7 @@ def vectorize_trades(tickers):
             if len(aligned) < 60:
                 vectors[t] = {"beta": None, "error": "insufficient data"}
                 continue
-            cov = np.cov(aligned.iloc[:, 0], aligned.iloc[:, 1])
+            cov = np.cov(aligned.iloc[:, 0].values, aligned.iloc[:, 1].values)
             beta = cov[0][1] / cov[1][1]
             vectors[t] = {"beta": round(float(beta), 4)}
             LOG.info(f"  {t}: beta={beta:.4f}")
@@ -417,8 +417,8 @@ def calc_vol_targets(tickers):
         try:
             data = yf.download(t, period="1y", progress=False)
             log_ret = np.log(data["Close"] / data["Close"].shift(1)).dropna()
-            vol_30d = float(log_ret.tail(30).std() * np.sqrt(252))
-            price = float(data["Close"].iloc[-1])
+            vol_30d = float((log_ret.tail(30).std() * np.sqrt(252)).item())
+            price = float(data["Close"].iloc[-1].item())
             move = price * vol_30d * 2.5 / np.sqrt(252/30)
             results[t] = {"price": round(price, 2), "vol_30d_ann": round(vol_30d, 4),
                           "sigma_2_5_move": round(move, 2)}
