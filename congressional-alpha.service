@@ -1,0 +1,27 @@
+[Unit]
+Description=Congressional Alpha — Self-Healing Analysis Engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/projects/congressional-alpha
+ExecStart=/usr/bin/python3 /root/projects/congressional-alpha/src/supervisor.py
+Restart=always
+RestartSec=30
+StandardOutput=append:/root/projects/congressional-alpha/logs/supervisor_stdout.log
+StandardError=append:/root/projects/congressional-alpha/logs/supervisor_stderr.log
+Environment=CA_PROJECT=/root/projects/congressional-alpha
+Environment=CA_DATA=/root/projects/congressional-alpha/data
+EnvironmentFile=-/root/projects/congressional-alpha/.env
+
+# Watchdog: systemd restarts if supervisor doesn't respond in 5 min
+WatchdogSec=300
+
+# Resource limits
+MemoryMax=8G
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target
