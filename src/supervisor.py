@@ -472,35 +472,41 @@ def run_cycle(cycle_num):
     error_db = ErrorDB()
     fixer = AutoFixer(error_db)
 
-    # Import engine phases dynamically (so auto-fixes to engine.py take effect)
+    # Import engine phases dynamically (so auto-fixes take effect)
     sys.path.insert(0, str(SRC))
     # Force reimport to pick up any auto-fix patches
-    if "engine" in sys.modules:
-        del sys.modules["engine"]
+    for mod in ["engine", "engine_v2"]:
+        if mod in sys.modules:
+            del sys.modules[mod]
     try:
-        import engine as eng
-    except Exception as e:
-        LOG.critical(f"Cannot import engine.py: {e}")
-        entry = error_db.record_error("import", str(e), traceback.format_exc())
-        fixer.apply_fix(entry)
-        notify(f"CRITICAL: engine.py import failed: {e}", "critical")
-        return
+        import engine_v2 as eng
+    except ImportError:
+        try:
+            import engine as eng
+            LOG.warning("engine_v2 not found — falling back to engine v1")
+        except Exception as e:
+            LOG.critical(f"Cannot import engine: {e}")
+            entry = error_db.record_error("import", str(e), traceback.format_exc())
+            fixer.apply_fix(entry)
+            notify(f"CRITICAL: engine import failed: {e}", "critical")
+            return
 
     results = {}
 
-    # Define phases with dependencies
+    # Define phases with dependencies — v2 pipeline
     phases = [
-        ("ptr_verification",   eng.verify_all_congressional_trades,  []),
-        ("fda_tempus",         eng.check_fda_tempus,                  []),
-        ("epa_rules",          eng.check_epa_grid_rules,              []),
-        ("rentec_13f",         eng.parse_rentec_13f,                  []),
-        ("trade_vectors",      lambda: eng.vectorize_trades(eng.TICKERS), []),
-        ("vol_targets",        lambda: eng.calc_vol_targets(eng.TICKERS), []),
-        ("hmm_regimes",        lambda: eng.fit_hmm_regimes(eng.TICKERS),  ["trade_vectors"]),
-        ("cointegration",      lambda: eng.test_cointegration("VST", "NRG"), []),
-        ("options_chains",     eng.verify_options_chains,              []),
-        ("quant_quake",        eng.verify_quant_quake,                []),
-        ("transcripts",        eng.detect_transcript_anomalies,       []),
+        ("trade_database",     eng.build_trade_database,                []),
+        ("rentec_13f",         eng.parse_rentec_13f,                    []),
+        ("member_metadata",    eng.fetch_member_metadata,               []),
+        ("cohesion_matrix",    eng.build_cohesion_matrix,               ["trade_database"]),
+        ("trade_vectors",      lambda: eng.vectorize_and_beta(eng.TICKERS), []),
+        ("vol_targets",        lambda: eng.vol_and_sizing(eng.TICKERS), []),
+        ("hmm_regimes",        lambda: eng.hmm_regimes(eng.TICKERS),   []),
+        ("options_pricing",    lambda: eng.price_options(eng.TICKERS),  ["vol_targets"]),
+        ("cointegration",      lambda: eng.cointegration_scan(eng.TICKERS), []),
+        ("legislation",        eng.legislative_crossref,                []),
+        ("quant_quake",        eng.verify_quant_quake,                  []),
+        ("final_table",        eng.synthesize_final_table,              ["rentec_13f", "hmm_regimes", "options_pricing"]),
     ]
 
     phase_results = []
