@@ -1,0 +1,9 @@
+data/raw/*
+data/cache/*
+logs/*
+*.pyc
+__pycache__/
+.env
+*.npy
+*.csv
+!requirements.txt
